@@ -1,0 +1,29 @@
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/proto-form/example-app/server/internal/gen
+
+plugins:
+  # Go types
+  - remote: buf.build/protocolbuffers/go
+    out: ../server/internal/gen
+    opt: paths=source_relative
+
+  # Go validation
+  - remote: buf.build/bufbuild/protovalidate-go
+    out: ../server/internal/gen
+    opt: paths=source_relative
+
+  # TypeScript types (protobuf-es)
+  - remote: buf.build/bufbuild/es
+    out: ../client/src/gen
+    opt:
+      - target=ts
+
+  # TODO: Add protoc-gen-zod here once built
+  # - local: protoc-gen-zod
+  #   out: ../client/src/gen
+  #   opt:
+  #     - target=ts

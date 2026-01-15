@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package protoform.crm;
+
+import "crm/contact.proto";
+import "crm/deal.proto";
+import "crm/activity.proto";
+
+option go_package = "github.com/proto-form/example-app/server/internal/gen/crm";
+
+// CRMService provides all CRM operations
+// Note: This can be used with Connect-ES for type-safe RPC,
+// or the messages can be used with REST endpoints
+service CRMService {
+  // Contact operations
+  rpc CreateContact(CreateContactRequest) returns (Contact);
+  rpc GetContact(GetContactRequest) returns (Contact);
+  rpc UpdateContact(UpdateContactRequest) returns (Contact);
+  rpc DeleteContact(DeleteContactRequest) returns (DeleteContactResponse);
+  rpc ListContacts(ListContactsRequest) returns (ListContactsResponse);
+  rpc ImportContacts(ImportContactsRequest) returns (ImportContactsResponse);
+
+  // Deal operations
+  rpc CreateDeal(CreateDealRequest) returns (Deal);
+  rpc GetDeal(GetDealRequest) returns (Deal);
+  rpc UpdateDeal(UpdateDealRequest) returns (Deal);
+  rpc DeleteDeal(DeleteDealRequest) returns (DeleteDealResponse);
+  rpc ListDeals(ListDealsRequest) returns (ListDealsResponse);
+
+  // Activity operations
+  rpc CreateActivity(CreateActivityRequest) returns (Activity);
+  rpc GetActivity(GetActivityRequest) returns (Activity);
+  rpc UpdateActivity(UpdateActivityRequest) returns (Activity);
+  rpc DeleteActivity(DeleteActivityRequest) returns (DeleteActivityResponse);
+  rpc ListActivities(ListActivitiesRequest) returns (ListActivitiesResponse);
+  rpc GetActivityTimeline(GetActivityTimelineRequest) returns (ActivityTimeline);
+}
+
+// Generic request/response messages
+message GetContactRequest {
+  string id = 1;
+}
+
+message DeleteContactRequest {
+  string id = 1;
+}
+
+message DeleteContactResponse {
+  bool success = 1;
+}
+
+message GetDealRequest {
+  string id = 1;
+}
+
+message DeleteDealRequest {
+  string id = 1;
+}
+
+message DeleteDealResponse {
+  bool success = 1;
+}
+
+message GetActivityRequest {
+  string id = 1;
+}
+
+message DeleteActivityRequest {
+  string id = 1;
+}
+
+message DeleteActivityResponse {
+  bool success = 1;
+}
+
+message GetActivityTimelineRequest {
+  string contact_id = 1;
+  optional string deal_id = 2;
+  int32 days = 3;  // How many days back to fetch
+}

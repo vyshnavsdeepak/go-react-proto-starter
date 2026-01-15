@@ -1,0 +1,222 @@
+syntax = "proto3";
+
+package protoform.crm;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "common/types.proto";
+
+option go_package = "github.com/proto-form/example-app/server/internal/gen/crm";
+
+// ContactStatus represents the lifecycle stage of a contact
+enum ContactStatus {
+  CONTACT_STATUS_UNSPECIFIED = 0;
+  CONTACT_STATUS_LEAD = 1;
+  CONTACT_STATUS_PROSPECT = 2;
+  CONTACT_STATUS_CUSTOMER = 3;
+  CONTACT_STATUS_CHURNED = 4;
+}
+
+// ContactSource tracks where the contact came from
+enum ContactSource {
+  CONTACT_SOURCE_UNSPECIFIED = 0;
+  CONTACT_SOURCE_WEBSITE = 1;
+  CONTACT_SOURCE_REFERRAL = 2;
+  CONTACT_SOURCE_ADVERTISEMENT = 3;
+  CONTACT_SOURCE_COLD_OUTREACH = 4;
+  CONTACT_SOURCE_EVENT = 5;
+  CONTACT_SOURCE_OTHER = 6;
+}
+
+// Contact represents a person or lead in the CRM
+message Contact {
+  // UUID identifier
+  string id = 1 [(buf.validate.field).string.uuid = true];
+
+  // Full name - required, 2-100 chars
+  string name = 2 [(buf.validate.field) = {
+    required: true,
+    string: {min_len: 2, max_len: 100}
+  }];
+
+  // Email - required, must be valid format
+  string email = 3 [(buf.validate.field) = {
+    required: true,
+    string: {email: true}
+  }];
+
+  // Phone - optional, international format
+  optional string phone = 4 [(buf.validate.field).string = {
+    pattern: "^\\+?[0-9]{10,15}$",
+    ignore_empty: true
+  }];
+
+  // Company name - optional
+  optional string company = 5 [(buf.validate.field).string.max_len = 200];
+
+  // Website URL - optional, must be valid URI
+  optional string website = 6 [(buf.validate.field).string = {
+    uri: true,
+    ignore_empty: true
+  }];
+
+  // Tags for categorization - max 10, unique values
+  repeated string tags = 7 [(buf.validate.field).repeated = {
+    max_items: 10,
+    unique: true,
+    items: {
+      string: {min_len: 1, max_len: 50}
+    }
+  }];
+
+  // Lifecycle status
+  ContactStatus status = 8;
+
+  // Lead source
+  ContactSource source = 9;
+
+  // Optional billing address
+  protoform.common.Address billing_address = 10;
+
+  // Optional shipping address
+  protoform.common.Address shipping_address = 11;
+
+  // Custom fields - flexible key-value storage
+  map<string, string> custom_fields = 12 [(buf.validate.field).map = {
+    max_pairs: 20,
+    keys: {
+      string: {min_len: 1, max_len: 50, pattern: "^[a-z_][a-z0-9_]*$"}
+    },
+    values: {
+      string: {max_len: 500}
+    }
+  }];
+
+  // Notes about the contact
+  optional string notes = 13 [(buf.validate.field).string.max_len = 5000];
+
+  // Is the contact active?
+  bool is_active = 14;
+
+  // Timestamps
+  google.protobuf.Timestamp created_at = 15;
+  google.protobuf.Timestamp updated_at = 16;
+}
+
+// CreateContactRequest for creating a new contact
+message CreateContactRequest {
+  string name = 1 [(buf.validate.field) = {
+    required: true,
+    string: {min_len: 2, max_len: 100}
+  }];
+
+  string email = 2 [(buf.validate.field) = {
+    required: true,
+    string: {email: true}
+  }];
+
+  optional string phone = 3 [(buf.validate.field).string = {
+    pattern: "^\\+?[0-9]{10,15}$",
+    ignore_empty: true
+  }];
+
+  optional string company = 4 [(buf.validate.field).string.max_len = 200];
+  optional string website = 5 [(buf.validate.field).string.uri = true];
+
+  repeated string tags = 6 [(buf.validate.field).repeated = {
+    max_items: 10,
+    unique: true
+  }];
+
+  ContactStatus status = 7;
+  ContactSource source = 8;
+
+  protoform.common.Address billing_address = 9;
+  protoform.common.Address shipping_address = 10;
+
+  map<string, string> custom_fields = 11;
+  optional string notes = 12;
+}
+
+// UpdateContactRequest for updating an existing contact
+message UpdateContactRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true,
+    string: {uuid: true}
+  }];
+
+  optional string name = 2 [(buf.validate.field).string = {min_len: 2, max_len: 100}];
+  optional string email = 3 [(buf.validate.field).string.email = true];
+  optional string phone = 4 [(buf.validate.field).string.pattern = "^\\+?[0-9]{10,15}$"];
+  optional string company = 5;
+  optional string website = 6 [(buf.validate.field).string.uri = true];
+
+  repeated string tags = 7;
+  optional ContactStatus status = 8;
+  optional ContactSource source = 9;
+
+  protoform.common.Address billing_address = 10;
+  protoform.common.Address shipping_address = 11;
+
+  map<string, string> custom_fields = 12;
+  optional string notes = 13;
+  optional bool is_active = 14;
+}
+
+// ListContactsRequest for listing contacts with filters
+message ListContactsRequest {
+  protoform.common.Pagination pagination = 1;
+
+  // Filter by status
+  repeated ContactStatus statuses = 2;
+
+  // Filter by source
+  repeated ContactSource sources = 3;
+
+  // Search by name or email
+  optional string search = 4;
+
+  // Filter by tags (any match)
+  repeated string tags = 5;
+
+  // Filter by active status
+  optional bool is_active = 6;
+}
+
+// ListContactsResponse
+message ListContactsResponse {
+  repeated Contact contacts = 1;
+  protoform.common.PaginationMeta pagination = 2;
+}
+
+// ImportContactsRequest for bulk import
+message ImportContactsRequest {
+  repeated CreateContactRequest contacts = 1 [(buf.validate.field).repeated = {
+    min_items: 1,
+    max_items: 1000
+  }];
+
+  ImportOptions options = 2;
+}
+
+message ImportOptions {
+  bool skip_duplicates = 1;
+  bool update_existing = 2;
+  string duplicate_field = 3 [(buf.validate.field).string = {
+    in: ["email", "phone", ""],
+    ignore_empty: true
+  }];
+}
+
+message ImportContactsResponse {
+  int32 created = 1;
+  int32 updated = 2;
+  int32 skipped = 3;
+  repeated ImportError errors = 4;
+}
+
+message ImportError {
+  int32 row = 1;
+  string field = 2;
+  string message = 3;
+}

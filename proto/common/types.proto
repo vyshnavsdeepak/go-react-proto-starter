@@ -1,0 +1,84 @@
+syntax = "proto3";
+
+package protoform.common;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/proto-form/example-app/server/internal/gen/common";
+
+// Address represents a physical/mailing address
+message Address {
+  string street = 1 [(buf.validate.field).string.max_len = 200];
+
+  string city = 2 [(buf.validate.field) = {
+    required: true,
+    string: {min_len: 1, max_len: 100}
+  }];
+
+  string state = 3 [(buf.validate.field).string.max_len = 100];
+
+  // US ZIP code format: 12345 or 12345-6789
+  string postal_code = 4 [(buf.validate.field).string = {
+    pattern: "^[0-9]{5}(-[0-9]{4})?$",
+    ignore_empty: true
+  }];
+
+  string country = 5 [(buf.validate.field).string = {
+    in: ["US", "CA", "UK", "DE", "FR", "IN", "JP", "AU"],
+    ignore_empty: true
+  }];
+}
+
+// Money represents a monetary amount with currency
+// Stored as cents/paise to avoid floating point issues
+message Money {
+  // Amount in smallest currency unit (cents, paise, etc.)
+  int64 amount = 1 [(buf.validate.field).int64.gte = 0];
+
+  string currency = 2 [(buf.validate.field).string = {
+    in: ["USD", "EUR", "GBP", "INR", "JPY", "CAD", "AUD"]
+  }];
+}
+
+// Attachment represents a file attachment
+message Attachment {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+
+  string filename = 2 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 255
+  }];
+
+  string mime_type = 3 [(buf.validate.field).string = {
+    pattern: "^[a-z]+/[a-z0-9.+-]+$"
+  }];
+
+  // File size in bytes, max 10MB
+  int64 size_bytes = 4 [(buf.validate.field).int64 = {
+    gt: 0,
+    lte: 10485760
+  }];
+
+  // Storage key/URL
+  string storage_key = 5;
+
+  google.protobuf.Timestamp uploaded_at = 6;
+}
+
+// Pagination for list requests
+message Pagination {
+  int32 page = 1 [(buf.validate.field).int32.gte = 1];
+  int32 page_size = 2 [(buf.validate.field).int32 = {
+    gte: 1,
+    lte: 100
+  }];
+}
+
+// PaginationMeta for list responses
+message PaginationMeta {
+  int32 page = 1;
+  int32 page_size = 2;
+  int32 total_items = 3;
+  int32 total_pages = 4;
+}

@@ -1,0 +1,281 @@
+syntax = "proto3";
+
+package protoform.crm;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/duration.proto";
+import "common/types.proto";
+
+option go_package = "github.com/proto-form/example-app/server/internal/gen/crm";
+
+// CallOutcome for call activities
+enum CallOutcome {
+  CALL_OUTCOME_UNSPECIFIED = 0;
+  CALL_OUTCOME_CONNECTED = 1;
+  CALL_OUTCOME_VOICEMAIL = 2;
+  CALL_OUTCOME_NO_ANSWER = 3;
+  CALL_OUTCOME_BUSY = 4;
+  CALL_OUTCOME_WRONG_NUMBER = 5;
+}
+
+// CallDirection
+enum CallDirection {
+  CALL_DIRECTION_UNSPECIFIED = 0;
+  CALL_DIRECTION_INBOUND = 1;
+  CALL_DIRECTION_OUTBOUND = 2;
+}
+
+// MeetingType
+enum MeetingType {
+  MEETING_TYPE_UNSPECIFIED = 0;
+  MEETING_TYPE_IN_PERSON = 1;
+  MEETING_TYPE_VIDEO_CALL = 2;
+  MEETING_TYPE_PHONE_CALL = 3;
+}
+
+// CallActivity details
+message CallActivity {
+  // Duration in seconds
+  int32 duration_seconds = 1 [(buf.validate.field).int32.gte = 0];
+
+  CallDirection direction = 2;
+  CallOutcome outcome = 3;
+
+  // Phone number called/received
+  optional string phone_number = 4 [(buf.validate.field).string = {
+    pattern: "^\\+?[0-9]{10,15}$",
+    ignore_empty: true
+  }];
+
+  // Call summary
+  optional string summary = 5 [(buf.validate.field).string.max_len = 2000];
+}
+
+// EmailActivity details
+message EmailActivity {
+  string subject = 1 [(buf.validate.field) = {
+    required: true,
+    string: {min_len: 1, max_len: 200}
+  }];
+
+  string body = 2 [(buf.validate.field).string.max_len = 50000];
+
+  // Recipients - at least one required
+  repeated string to_emails = 3 [(buf.validate.field) = {
+    required: true,
+    repeated: {
+      min_items: 1,
+      max_items: 50,
+      items: {string: {email: true}}
+    }
+  }];
+
+  repeated string cc_emails = 4 [(buf.validate.field).repeated = {
+    max_items: 20,
+    items: {string: {email: true}}
+  }];
+
+  repeated string bcc_emails = 5 [(buf.validate.field).repeated = {
+    max_items: 20,
+    items: {string: {email: true}}
+  }];
+
+  // Attachments
+  repeated protoform.common.Attachment attachments = 6 [(buf.validate.field).repeated.max_items = 10];
+
+  // Was this email opened?
+  bool is_opened = 7;
+  optional google.protobuf.Timestamp opened_at = 8;
+
+  // Was a link clicked?
+  bool is_clicked = 9;
+}
+
+// MeetingActivity details
+message MeetingActivity {
+  string title = 1 [(buf.validate.field) = {
+    required: true,
+    string: {min_len: 1, max_len: 200}
+  }];
+
+  MeetingType meeting_type = 2;
+
+  // Location or video link
+  optional string location = 3 [(buf.validate.field).string.max_len = 500];
+
+  // Video meeting URL
+  optional string meeting_url = 4 [(buf.validate.field).string = {
+    uri: true,
+    ignore_empty: true
+  }];
+
+  // Attendee emails - at least organizer
+  repeated string attendee_emails = 5 [(buf.validate.field) = {
+    required: true,
+    repeated: {
+      min_items: 1,
+      max_items: 50,
+      items: {string: {email: true}}
+    }
+  }];
+
+  // Scheduled time
+  google.protobuf.Timestamp scheduled_at = 6 [(buf.validate.field).required = true];
+
+  // Duration
+  google.protobuf.Duration duration = 7;
+
+  // Meeting agenda
+  optional string agenda = 8 [(buf.validate.field).string.max_len = 5000];
+
+  // Meeting notes (filled after)
+  optional string notes = 9 [(buf.validate.field).string.max_len = 10000];
+
+  // Was the meeting completed?
+  bool is_completed = 10;
+}
+
+// NoteActivity - simple note
+message NoteActivity {
+  string content = 1 [(buf.validate.field) = {
+    required: true,
+    string: {min_len: 1, max_len: 10000}
+  }];
+
+  // Is this note pinned/important?
+  bool is_pinned = 2;
+}
+
+// TaskActivity - follow-up task
+message TaskActivity {
+  string title = 1 [(buf.validate.field) = {
+    required: true,
+    string: {min_len: 1, max_len: 200}
+  }];
+
+  optional string description = 2 [(buf.validate.field).string.max_len = 2000];
+
+  // Due date
+  google.protobuf.Timestamp due_at = 3 [(buf.validate.field).required = true];
+
+  // Reminder before due date
+  optional google.protobuf.Duration reminder_before = 4;
+
+  // Task priority
+  int32 priority = 5 [(buf.validate.field).int32 = {gte: 1, lte: 5}];
+
+  // Is completed?
+  bool is_completed = 6;
+  optional google.protobuf.Timestamp completed_at = 7;
+}
+
+// Activity - the main activity message with oneof
+message Activity {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+
+  // Associated contact
+  string contact_id = 2 [(buf.validate.field) = {
+    required: true,
+    string: {uuid: true}
+  }];
+
+  // Optional deal association
+  optional string deal_id = 3 [(buf.validate.field).string.uuid = true];
+
+  // Activity type - exactly one must be set
+  oneof activity_type {
+    option (buf.validate.oneof).required = true;
+
+    CallActivity call = 10;
+    EmailActivity email = 11;
+    MeetingActivity meeting = 12;
+    NoteActivity note = 13;
+    TaskActivity task = 14;
+  }
+
+  // Who created this activity
+  string created_by = 20 [(buf.validate.field).string.uuid = true];
+
+  // Timestamps
+  google.protobuf.Timestamp created_at = 21;
+  google.protobuf.Timestamp updated_at = 22;
+}
+
+// CreateActivityRequest
+message CreateActivityRequest {
+  string contact_id = 1 [(buf.validate.field) = {
+    required: true,
+    string: {uuid: true}
+  }];
+
+  optional string deal_id = 2 [(buf.validate.field).string.uuid = true];
+
+  oneof activity_type {
+    option (buf.validate.oneof).required = true;
+
+    CallActivity call = 10;
+    EmailActivity email = 11;
+    MeetingActivity meeting = 12;
+    NoteActivity note = 13;
+    TaskActivity task = 14;
+  }
+}
+
+// UpdateActivityRequest
+message UpdateActivityRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true,
+    string: {uuid: true}
+  }];
+
+  oneof activity_type {
+    CallActivity call = 10;
+    EmailActivity email = 11;
+    MeetingActivity meeting = 12;
+    NoteActivity note = 13;
+    TaskActivity task = 14;
+  }
+}
+
+// ListActivitiesRequest
+message ListActivitiesRequest {
+  protoform.common.Pagination pagination = 1;
+
+  // Filter by contact
+  optional string contact_id = 2;
+
+  // Filter by deal
+  optional string deal_id = 3;
+
+  // Filter by activity types
+  repeated string activity_types = 4 [(buf.validate.field).repeated = {
+    items: {
+      string: {in: ["call", "email", "meeting", "note", "task"]}
+    }
+  }];
+
+  // Date range
+  optional google.protobuf.Timestamp from = 5;
+  optional google.protobuf.Timestamp to = 6;
+
+  // Filter by creator
+  optional string created_by = 7;
+}
+
+// ListActivitiesResponse
+message ListActivitiesResponse {
+  repeated Activity activities = 1;
+  protoform.common.PaginationMeta pagination = 2;
+}
+
+// ActivityTimeline - grouped activities for display
+message ActivityTimeline {
+  message DayGroup {
+    string date = 1;  // YYYY-MM-DD
+    repeated Activity activities = 2;
+  }
+
+  repeated DayGroup days = 1;
+  int32 total_activities = 2;
+}

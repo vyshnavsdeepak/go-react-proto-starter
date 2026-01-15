@@ -1,0 +1,226 @@
+syntax = "proto3";
+
+package protoform.crm;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "common/types.proto";
+
+option go_package = "github.com/proto-form/example-app/server/internal/gen/crm";
+
+// DealStage represents the sales pipeline stage
+enum DealStage {
+  DEAL_STAGE_UNSPECIFIED = 0;
+  DEAL_STAGE_QUALIFICATION = 1;
+  DEAL_STAGE_NEEDS_ANALYSIS = 2;
+  DEAL_STAGE_PROPOSAL = 3;
+  DEAL_STAGE_NEGOTIATION = 4;
+  DEAL_STAGE_CLOSED_WON = 5;
+  DEAL_STAGE_CLOSED_LOST = 6;
+}
+
+// DealPriority
+enum DealPriority {
+  DEAL_PRIORITY_UNSPECIFIED = 0;
+  DEAL_PRIORITY_LOW = 1;
+  DEAL_PRIORITY_MEDIUM = 2;
+  DEAL_PRIORITY_HIGH = 3;
+  DEAL_PRIORITY_URGENT = 4;
+}
+
+// Product line item in a deal
+message Product {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+
+  string name = 2 [(buf.validate.field) = {
+    required: true,
+    string: {min_len: 1, max_len: 200}
+  }];
+
+  // SKU or product code
+  optional string sku = 3 [(buf.validate.field).string = {
+    pattern: "^[A-Z0-9-]+$",
+    max_len: 50,
+    ignore_empty: true
+  }];
+
+  // Quantity - must be at least 1
+  int32 quantity = 4 [(buf.validate.field).int32.gte = 1];
+
+  // Unit price in cents
+  int64 unit_price_cents = 5 [(buf.validate.field).int64.gte = 0];
+
+  // Discount percentage (0-100)
+  float discount_percent = 6 [(buf.validate.field).float = {
+    gte: 0,
+    lte: 100
+  }];
+
+  // Optional description
+  optional string description = 7 [(buf.validate.field).string.max_len = 500];
+}
+
+// Deal represents a sales opportunity
+message Deal {
+  option (buf.validate.message).cel = {
+    id: "closed_deal_requires_reason",
+    message: "Closed deals must have a close reason",
+    expression: "(this.stage != 5 && this.stage != 6) || this.close_reason != ''"
+  };
+
+  string id = 1 [(buf.validate.field).string.uuid = true];
+
+  // Associated contact
+  string contact_id = 2 [(buf.validate.field) = {
+    required: true,
+    string: {uuid: true}
+  }];
+
+  // Deal title
+  string title = 3 [(buf.validate.field) = {
+    required: true,
+    string: {min_len: 3, max_len: 200}
+  }];
+
+  // Deal value in cents (int64 for precision)
+  int64 value_cents = 4 [(buf.validate.field).int64.gte = 0];
+
+  // Currency code
+  string currency = 5 [(buf.validate.field).string = {
+    in: ["USD", "EUR", "GBP", "INR", "JPY", "CAD", "AUD"]
+  }];
+
+  // Pipeline stage
+  DealStage stage = 6;
+
+  // Priority
+  DealPriority priority = 7;
+
+  // Win probability (0-100%)
+  int32 probability = 8 [(buf.validate.field).int32 = {
+    gte: 0,
+    lte: 100
+  }];
+
+  // Products/line items - at least 1 required
+  repeated Product products = 9 [(buf.validate.field).repeated = {
+    min_items: 1,
+    max_items: 50
+  }];
+
+  // Expected close date
+  google.protobuf.Timestamp expected_close_date = 10;
+
+  // Actual close date (set when closed)
+  optional google.protobuf.Timestamp actual_close_date = 11;
+
+  // Reason for closing (required for closed deals)
+  string close_reason = 12 [(buf.validate.field).string.max_len = 1000];
+
+  // Competitor info
+  repeated string competitors = 13 [(buf.validate.field).repeated = {
+    max_items: 10,
+    items: {string: {max_len: 100}}
+  }];
+
+  // Notes
+  optional string notes = 14 [(buf.validate.field).string.max_len = 5000];
+
+  // Timestamps
+  google.protobuf.Timestamp created_at = 15;
+  google.protobuf.Timestamp updated_at = 16;
+}
+
+// CreateDealRequest
+message CreateDealRequest {
+  string contact_id = 1 [(buf.validate.field) = {
+    required: true,
+    string: {uuid: true}
+  }];
+
+  string title = 2 [(buf.validate.field) = {
+    required: true,
+    string: {min_len: 3, max_len: 200}
+  }];
+
+  int64 value_cents = 3 [(buf.validate.field).int64.gte = 0];
+
+  string currency = 4 [(buf.validate.field).string = {
+    in: ["USD", "EUR", "GBP", "INR", "JPY", "CAD", "AUD"]
+  }];
+
+  DealStage stage = 5;
+  DealPriority priority = 6;
+  int32 probability = 7 [(buf.validate.field).int32 = {gte: 0, lte: 100}];
+
+  repeated Product products = 8 [(buf.validate.field).repeated.min_items = 1];
+
+  google.protobuf.Timestamp expected_close_date = 9;
+
+  repeated string competitors = 10;
+  optional string notes = 11;
+}
+
+// UpdateDealRequest
+message UpdateDealRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true,
+    string: {uuid: true}
+  }];
+
+  optional string title = 2 [(buf.validate.field).string = {min_len: 3, max_len: 200}];
+  optional int64 value_cents = 3 [(buf.validate.field).int64.gte = 0];
+  optional string currency = 4;
+  optional DealStage stage = 5;
+  optional DealPriority priority = 6;
+  optional int32 probability = 7 [(buf.validate.field).int32 = {gte: 0, lte: 100}];
+
+  repeated Product products = 8;
+  optional google.protobuf.Timestamp expected_close_date = 9;
+  optional google.protobuf.Timestamp actual_close_date = 10;
+  optional string close_reason = 11;
+  repeated string competitors = 12;
+  optional string notes = 13;
+}
+
+// ListDealsRequest
+message ListDealsRequest {
+  protoform.common.Pagination pagination = 1;
+
+  // Filter by contact
+  optional string contact_id = 2;
+
+  // Filter by stages
+  repeated DealStage stages = 3;
+
+  // Filter by priority
+  repeated DealPriority priorities = 4;
+
+  // Value range filter (in cents)
+  optional int64 min_value = 5;
+  optional int64 max_value = 6;
+
+  // Date range for expected close
+  optional google.protobuf.Timestamp expected_close_from = 7;
+  optional google.protobuf.Timestamp expected_close_to = 8;
+
+  // Search by title
+  optional string search = 9;
+}
+
+// ListDealsResponse
+message ListDealsResponse {
+  repeated Deal deals = 1;
+  protoform.common.PaginationMeta pagination = 2;
+
+  // Aggregate stats
+  DealStats stats = 3;
+}
+
+message DealStats {
+  int64 total_value_cents = 1;
+  int32 total_deals = 2;
+  int32 won_deals = 3;
+  int32 lost_deals = 4;
+  double avg_probability = 5;
+}
